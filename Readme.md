@@ -1,20 +1,22 @@
 # Sistema Web para la Simulación, Control y Monitoreo de un Motor DC mediante Comunicación BLE con ESP32 
 
+El repositorio basicamente hereda mcuho del trabajo que viene de: 
+<br>
+https://github.com/LuisEGonzalez-Jimenez/Pedagogical-DC-Motor-Prototype .
+<br>
+En este repositorio basicamente codificamos una pagina web a traves de Html, js y python para poder llegar a controlar una arduino que tiene la misma estructura que el repo del predesor. 
 
+## future notes / documentation
+python -m http.server 5000
+<br>
+Abre el buscador y busca localhost:5000
+<br>
+Por el momento los unicos buscadores que funcionan es edge y chrome, ya que por el momento firefox no soporta BLE a traves del buscador.
 
-
-
-## my developer debt:
-* rename msot variables and have consistent naming conventions.
 
 ## future notes / documentation
 * console.logs dont work because the pyscript kinda steals the console and thus whenever we attempt to console log anything we cant but prints in the pyscript work.
 * thus if you want to debug use console.warns("text");
-
-
-
-## things i want to do:
-* enter executes play
 
 
 ## commit structure

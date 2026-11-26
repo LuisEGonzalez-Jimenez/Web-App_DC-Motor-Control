@@ -38,7 +38,12 @@ class ESP32Console extends HTMLElement {
       <button id="disconnectBtn" disabled>Disconnect</button>
       <div id="realtime_console"></div>
     `;
+
+    // for saving live data to the csv
+    this._recordedLines = [];
+    this._currentSimType = 'live';
   }
+
 
   /* ---------- public API used by the rest of the app ---------- */
 
@@ -74,6 +79,27 @@ class ESP32Console extends HTMLElement {
     const text  = (typeof cmd === 'string') ? cmd : JSON.stringify(cmd);
     const bytes = new TextEncoder().encode(text + '\n');
     const CHUNK = 20;
+
+    // to save data
+    const parsedCmd = (typeof cmd === 'string') ? JSON.parse(cmd) : cmd;
+    if (parsedCmd.interruptor === 'on') {
+      const typeName = (parsedCmd.Type || 'live').toLowerCase(); // "step", "sine", or "pid"
+      this._recordedLines = [
+        'current_mA,w_rad_s,time_s,Vt,w_filt,current_filt,duty,e' // CSV header
+      ];
+
+      // Point window.simulationData to a lazy object
+      const recordedRef = this._recordedLines;
+      window.simulationData = {
+        filename: `${typeName}_live.csv`,
+        get content() {
+          // Only builds the CSV string when the Save button is clicked
+          return recordedRef.length > 1 ? recordedRef.join('\n') : '';
+        }
+      };
+    }
+
+
     const run = async () => {
       try {
         for (let i = 0; i < bytes.length; i += CHUNK) {
@@ -218,6 +244,11 @@ class ESP32Console extends HTMLElement {
 
       const sample = this._parseSample(line);
       if (!sample) continue;
+
+      //save information fast
+      if (window.simulationData) {
+        this._recordedLines.push(line);
+      }
 
       this.dispatchEvent(new CustomEvent('sample', { detail: sample }));
     }

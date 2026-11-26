@@ -8,6 +8,8 @@ from pyscript import document
 import js
 import asyncio
 import plotly.graph_objects as go
+from pyodide.ffi import to_js
+from datetime import datetime
 
 """
 from simple_pid import PID
@@ -345,14 +347,47 @@ def make_sine_discrete(n, A: float, omega: float, phi: float = 0.0, delta: float
 
 
 
+
+def save_to_window(time, current, omega, voltage, error=None):
+    # 1. Determine simulation type from js.sb_state
+    state_map = {
+        0: "step",
+        1: "sine",
+        2: "pid"
+    }
+    sim_type = state_map.get(int(js.sb_state), "simulation")
+
+    # 2. Build CSV rows from NumPy arrays
+    if error is not None:
+        header = "time,current,omega,voltage,error"
+        data = np.column_stack((time, current, omega, voltage, error))
+    else:
+        header = "time,current,omega,voltage"
+        data = np.column_stack((time, current, omega, voltage))
+
+    csv_lines = [header] + [",".join(map(str, row)) for row in data]
+    csv_string = "\n".join(csv_lines)
+
+    # 3. Generate timestamp (e.g., 2026-11-25_14-32-07)
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+    # 4. Store in window as a plain JS object
+    js.window.simulationData = to_js({
+        "filename": f"{sim_type}_{timestamp}.csv",
+        "content": csv_string
+    })
+
+
+
 def calculate(value, u, t, samples: int = 1000):
     x0 = [0, 0]
 
     # Simulate
     # def run_simulation(u, vcc: float, x0, time series, n_samples: int = 1000):
     time, current, omega, voltage = run_simulation(u, x0, t, samples)
-    print("we gonna call plt everything with a false error PLEASE")
+
     plot_everything(time, omega, voltage, current, False)
+    save_to_window(time, current, omega, voltage)
 
     #now actually predicting what the variables of the motor look like
     #estimate_motor_params(t, v, i, omega, Kt_equals_Kb=True)
@@ -511,6 +546,7 @@ async def on_play_simulation_button_py(event=None):
         #return np.array(t_values), np.array(current_values), np.array(omega_values), np.array(u_values)
         # time, current, omega, voltage = run_simulation(u, x0, t, samples)
         plot_everything(time, omega, voltage, current, error)
+        save_to_window(time, current, omega, voltage, error)
 
     if selected == STATE_PID and condis == DISCRETE:
 
@@ -548,6 +584,7 @@ async def on_play_simulation_button_py(event=None):
         #return np.array(t_values), np.array(current_values), np.array(omega_values), np.array(u_values)
         # time, current, omega, voltage = run_simulation(u, x0, t, samples)
         plot_everything(time, omega, voltage, current, error)
+        save_to_window(time, current, omega, voltage, error)
 
 
 
@@ -562,6 +599,7 @@ async def on_play_simulation_button_py(event=None):
     """
     
     calculate(selected, u, time_amount, time_samples)
+    
 
     #if its step 
 #we assing the function to a button in the js. this is because when python is not going to "know" when we delete the button and it exists again to re assign it.

@@ -413,14 +413,13 @@ void rejectCommand(const char* reason) {
 // catch obvious abuse (e.g. des_speed=5000, VCC=0.1).
 // ==========================================================
 const char* validateParams(const Params& p, Mode m) {
-  auto inF  = [](float v,  float lo,  float hi)  {
+  auto inF = [](float v, float lo, float hi) {
     return isfinite(v) && v >= lo && v <= hi;
   };
-  auto inD  = [](double v, double lo, double hi) {
-    return isfinite((double)v) && v >= lo && v <= hi;
+  auto inD = [](double v, double lo, double hi) {
+    return isfinite(v) && v >= lo && v <= hi;
   };
 
-  // Absolute field limits (generous but safe).
   if (!inF(p.VCC,      4.0f,    30.0f))    return "VCC out of range [4,30] V";
   if (!inF(p.A,       -30.0f,   30.0f))    return "A out of range [-30,30] V";
   if (!inF(p.offset,  -30.0f,   30.0f))    return "offset out of range [-30,30] V";
@@ -432,16 +431,19 @@ const char* validateParams(const Params& p, Mode m) {
   if (!inD(p.Ki,      -1e5,     1e5))      return "Ki out of range";
   if (!inD(p.Kd,      -1e5,     1e5))      return "Kd out of range";
   if (!inF(p.des_speed, -1000.0f, 1000.0f))return "des_speed out of range [-1000,1000] rad/s";
-  if (!inF(p.omega0,   0.1f,  5000.0f))    return "omega0 out of range [0.1,5000] Hz";
-  if (!inF(p.omega0c,  0.1f,  5000.0f))    return "omega0c out of range [0.1,5000] Hz";
 
-  // Discrete period (only meaningful for SINE/PID when Discrete).
+  // omega0 / omega0c are low-pass cutoffs, only consumed in the PID
+  // branch of controlTask(). Step doesn't use them -> skip the check.
+  if (m != MODE_STEP) {
+    if (!inF(p.omega0,   0.1f,  5000.0f))  return "omega0 out of range [0.1,5000] Hz";
+    if (!inF(p.omega0c,  0.1f,  5000.0f))  return "omega0c out of range [0.1,5000] Hz";
+  }
+
   if (p.Discrete && (m == MODE_SINE || m == MODE_PID)) {
     if (!inF(p.T, 0.005f, 1.0f))
       return "Discrete T out of range [0.005,1.0] s";
   }
 
-  // Mode-specific feasibility: keep commanded voltage within bus.
   if (m == MODE_SINE) {
     if (fabsf(p.offset) + fabsf(p.A) > p.VCC)
       return "|A| + |offset| exceeds VCC (would clip at 100% duty)";
@@ -450,13 +452,12 @@ const char* validateParams(const Params& p, Mode m) {
     if (fabsf(p.offset) > p.VCC || fabsf(p.A + p.offset) > p.VCC)
       return "step target exceeds VCC (would clip at 100% duty)";
   }
-  // PID des_speed only matters here, and the ±12V clamp handles
-  // saturation, but a sanity check catches typos (e.g. 5000).
   if (m == MODE_PID && fabsf(p.des_speed) > 500.0f)
     return "des_speed implausibly high (>500 rad/s)";
 
   return nullptr;
 }
+
 
 void parseCommand(const char* json, size_t len) {
   StaticJsonDocument<1024> doc;

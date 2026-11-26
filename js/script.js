@@ -35,6 +35,9 @@ let esp = null;
 window.simulate_time = 10;
 window.real_vcc = 12;
 
+//for file saving
+window.simulationData = null;
+
 window.step = {
     amp: 0,
     it: 0,
@@ -725,9 +728,9 @@ function sbf_basicform(action, for_d, label_text, Unitofmeasure, type, step, val
 
 
     const box = document.getElementById('my-box');
-  
+
     bf.addEventListener('click', () => {
-            input.focus();
+        input.focus();
     });
 
     return bf;
@@ -1282,7 +1285,7 @@ function buildStep() {
     console.warn("tryign to build step");
     console.warn(num('#UI_vcc', 12));
     console.warn(document.getElementById("UI_vcc").value);
-    
+
 
     return {
         interruptor: 'on',
@@ -1421,7 +1424,7 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
 
 
 
-    
+
 
     if (button_clicked == SIMULATED_CONTROL) {
 
@@ -1482,6 +1485,7 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
         };
 
         /* ---------- fan out every sample to all four ---------- */
+        /* current, w, time_s, Vt, w_filt, current_filt, duty, e\n */
         esp.addEventListener('sample', (e) => {
             const { w, Vt, current, e: pidErr, time_s } = e.detail;
 
@@ -1569,14 +1573,37 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
             else if (state_clicked == PID)
                 button.addEventListener("click", () => runBuilder(buildPID, 'PID'));
         }
-
-        if (id == "b_stop" && button_clicked == REAL_TIME_CONTROL) {
+        else if (id == "b_stop" && button_clicked == REAL_TIME_CONTROL) {
             console.warn("assigned stop");
             button.addEventListener('click', async () => {
                 console.warn("cilcked event stop, to stop the transmission");
                 if (!esp.connected) return;
                 await esp.sendCommand({ interruptor: 'off' });
                 log('STOP');
+            });
+        }
+        else if (id == "b_save") {
+            button.addEventListener('click', async () => {
+                if (!window.simulationData || !window.simulationData.content) {
+                    alert("No simulation data available. Please run a simulation first.");
+                    return;
+                }
+
+                const { filename, content } = window.simulationData;
+
+                // Create a Blob and trigger download
+                const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+
+                const link = document.createElement("a");
+                link.href = url;
+                link.setAttribute("download", filename);
+                document.body.appendChild(link);
+                link.click();
+
+                // Cleanup
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
             });
         }
 
@@ -1591,7 +1618,7 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
     //             const b = $(sel); if (b) b.disabled = !on;
     //         });
     //     });
-    
+
     //     // Disable command buttons until first connect
     //     document.querySelectorAll('.pas_buttons').forEach(b => {
     //         b.disabled = true;
@@ -1744,7 +1771,7 @@ function change_to_sine(condis) {
     const sbf = document.createElement('div');
     sbf.classList.add('sidebar_basic_elements');
     sbf.classList.add('formula');
-    
+
     sbg2.appendChild(sbf);
 
     if (condis == CONTINUOUS) {
@@ -1969,7 +1996,7 @@ function change_to_PID(condis) {
     const sbf = document.createElement('div');
     sbf.classList.add('sidebar_basic_elements');
     sbf.classList.add('formula');
-    
+
     sbg2.appendChild(sbf);
 
     if (condis == CONTINUOUS) {
