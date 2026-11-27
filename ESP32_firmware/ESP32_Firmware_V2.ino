@@ -282,15 +282,18 @@ void sendPendingSamples() {
 // Streams a CSV batch to the browser over the TX characteristic.
 void sendBleBatch(const String& batch) {
   if (!pTxChar || !bleConnected) return;
-  const size_t maxChunk = 180;
-  const size_t len      = batch.length();
-  const char*  data     = batch.c_str();
+  uint16_t mtu = pServer ? pServer->getPeerMTU(bleConnId) : 23;
+  size_t maxChunk = (mtu > 23) ? min((size_t)(mtu - 3), (size_t)180) : 20;
+
+  const size_t len  = batch.length();
+  const char*  data = batch.c_str();
   size_t off = 0;
-  while (off < len) {
+  while (off < len && bleConnected) {
     size_t n = (len - off < maxChunk) ? (len - off) : maxChunk;
     pTxChar->setValue((uint8_t*)(data + off), n);
     pTxChar->notify();
     off += n;
+    delay(4);  // prevents Bluedroid notification queue overflow
   }
 }
 
@@ -420,24 +423,26 @@ const char* validateParams(const Params& p, Mode m) {
     return isfinite(v) && v >= lo && v <= hi;
   };
 
-  if (!inF(p.VCC,      0.0f,    12.0f))    return "VCC out of range [0,12] V";
-  if (!inF(p.A,       -30.0f,   30.0f))    return "A out of range [-30,30] V";
-  if (!inF(p.offset,  -30.0f,   30.0f))    return "offset out of range [-30,30] V";
-  if (!inF(p.omega,  -1000.0f, 1000.0f))   return "omega out of range [-1000,1000] rad/s";
-  if (!inF(p.phi,    -10000.0f,10000.0f))  return "phi out of range";
-  if (!inF(p.t0,       0.0f,  3600.0f))    return "t0 out of range [0,3600] s";
-  if (!inF(p.N,        0.0f, 10000.0f))    return "N out of range [0,10000]";
-  if (!inD(p.Kp,      -1e5,     1e5))      return "Kp out of range";
-  if (!inD(p.Ki,      -1e5,     1e5))      return "Ki out of range";
-  if (!inD(p.Kd,      -1e5,     1e5))      return "Kd out of range";
-  if (!inF(p.des_speed, -1000.0f, 1000.0f))return "des_speed out of range [-1000,1000] rad/s";
+  // Teacher limit: 12 V max motor supply; 3 V floor helps avoid near-zero stall/noise
+  if (!inF(p.VCC,       0.0f,    12.0f))    return "VCC out of range [0,12] V";
+  if (!inF(p.A,       -12.0f,    12.0f))    return "A out of range [-12,12] V";
+  if (!inF(p.offset,  -12.0f,    12.0f))    return "offset out of range [-12,12] V";
 
-  // omega0 / omega0c are low-pass cutoffs, only consumed in the PID
-  // branch of controlTask(). Step doesn't use them -> skip the check.
-  if (m != MODE_STEP) {
-    if (!inF(p.omega0,   0.1f,  5000.0f))  return "omega0 out of range [0.1,5000] Hz";
-    if (!inF(p.omega0c,  0.1f,  5000.0f))  return "omega0c out of range [0.1,5000] Hz";
-  }
+  // Cheap 12 V DC motors typically sit well below ~150 rad/s (~1432 RPM)
+  if (!inF(p.omega,    -150.0f,   150.0f))   return "omega out of range [-150,150] rad/s";
+  if (!inF(p.des_speed,-120.0f,   120.0f))   return "des_speed out of range [-120,120] rad/s";
+
+  if (!inF(p.phi,      -628.3f,   628.3f))   return "phi out of range [-628.3,628.3] rad";
+  if (!inF(p.t0,          0.0f,   600.0f))   return "t0 out of range [0,600] s";
+  if (!inF(p.N,           0.0f,  5000.0f))   return "N out of range [0,5000]";
+
+  if (!inD(p.Kp,       -500.0,    500.0))    return "Kp out of range [-500,500]";
+  if (!inD(p.Ki,       -500.0,    500.0))    return "Ki out of range [-500,500]";
+  if (!inD(p.Kd,       -500.0,    500.0))    return "Kd out of range [-500,500]";
+
+  // Confirm whether your filter uses rad/s or Hz; adjust upper bound if needed
+  if (p.filt  && !inF(p.omega0,  0.5f, 200.0f)) return "omega0 out of range [0.5,200]";
+  if (p.filtc && !inF(p.omega0c, 0.5f, 200.0f)) return "omega0c out of range [0.5,200]";
 
   if (p.Discrete && (m == MODE_SINE || m == MODE_PID)) {
     if (!inF(p.T, 0.005f, 1.0f))
@@ -452,8 +457,8 @@ const char* validateParams(const Params& p, Mode m) {
     if (fabsf(p.offset) > p.VCC || fabsf(p.A + p.offset) > p.VCC)
       return "step target exceeds VCC (would clip at 100% duty)";
   }
-  if (m == MODE_PID && fabsf(p.des_speed) > 500.0f)
-    return "des_speed implausibly high (>500 rad/s)";
+  if (m == MODE_PID && fabsf(p.des_speed) > 120.0f)
+    return "des_speed exceeds PID limit (120 rad/s)";
 
   return nullptr;
 }

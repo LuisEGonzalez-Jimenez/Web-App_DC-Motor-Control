@@ -32,6 +32,10 @@ class ESP32Console extends HTMLElement {
           height: 200px; overflow-y: auto; white-space: pre-wrap;
           border: 1px solid #333; margin-top: 8px;
         }
+        #realtime_console .err {
+          color: #ff5555;
+          font-weight: bold;
+        }
       </style>
       <h2>ESP32 BLE Monitor</h2>
       <button id="connectBtn">Connect</button>
@@ -52,28 +56,24 @@ class ESP32Console extends HTMLElement {
               this.device.gatt.connected && this.rxCharacteristic);
   }
 
-  log(msg) {
+  log(msg, isError = false) {
     if (!this.outputDiv) return;
-    this.outputDiv.textContent += msg + '\n';
+    const entry = document.createElement('div');
+    entry.textContent = msg;
+    if (isError) entry.className = 'err';
+    this.outputDiv.appendChild(entry);
     this.outputDiv.scrollTop = this.outputDiv.scrollHeight;
   }
 
   /**
    * Send a command to the ESP32.
-   * Accepts a JSON string or a plain object. Examples:
-   *   esp.sendCommand({interruptor:"off"});
-   *   esp.sendCommand({interruptor:"on",Type:"Step",VCC:12,A:6,t0:1.0,offset:0});
-   *   esp.sendCommand({interruptor:"on",Type:"Sine",VCC:12,A:3,omega:6.283,
-   *                    phi:0,offset:0,Discrete:true,T:0.01});
-   *   esp.sendCommand({interruptor:"on",Type:"PID",VCC:12,Kp:2,Ki:5,Kd:0.01,
-   *                    des_speed:20,filt:true,omega0:50});
-   * Chunks into MTU-safe writes (20 B) and appends '\n' so the ESP32 can
-   * buffer until end-of-command before parsing.
+   * Accepts a JSON string or a plain object.
+   * Chunks into MTU-safe writes (20 B) and appends '\n'.
    * @returns {Promise<boolean>} true on success
    */
   async sendCommand(cmd) {
     if (!this.rxCharacteristic || !this.connected) {
-      this.log('Not connected.');
+      this.log('Not connected.', true);
       return false;
     }
     const text  = (typeof cmd === 'string') ? cmd : JSON.stringify(cmd);
@@ -99,7 +99,6 @@ class ESP32Console extends HTMLElement {
       };
     }
 
-
     const run = async () => {
       try {
         for (let i = 0; i < bytes.length; i += CHUNK) {
@@ -108,12 +107,12 @@ class ESP32Console extends HTMLElement {
         this.log('>> ' + text);
         return true;
       } catch (err) {
-        this.log('[WRITE ERROR] ' + err.message);
+        this.log('[WRITE ERROR] ' + err.message, true);
         return false;
       }
     };
     this._sendChain = this._sendChain.then(run, run);
-    return this._sendChain
+    return this._sendChain;
   }
 
   /* ---------- lifecycle ---------- */
@@ -128,7 +127,7 @@ class ESP32Console extends HTMLElement {
     this.disconnectBtn.addEventListener('click', this._onDisconnectClick);
 
     if (!navigator.bluetooth) {
-      this.log('Error: Web Bluetooth not supported. Use Chrome or Edge.');
+      this.log('Error: Web Bluetooth not supported. Use Chrome or Edge.', true);
       this.connectBtn.disabled = true;
     }
   }
@@ -178,7 +177,7 @@ class ESP32Console extends HTMLElement {
         { detail: { connected: true } }));
 
     } catch (err) {
-      this.log('Error: ' + err.message);
+      this.log('Error: ' + err.message, true);
       this._setStatus('disconnected', 'red');
       await this.disconnect();
     }
@@ -225,10 +224,8 @@ class ESP32Console extends HTMLElement {
   /* ---------- incoming data ---------- */
 
   /**
-   * The ESP32 streams CSV batches. One sample per line:
-   *   current_mA,w_rad_s,time_s,Vt,w_filt,current_filt,duty,e\n
-   * A single line can be split across BLE notifications, so we
-   * keep a line buffer and only emit complete lines.
+   * The ESP32 streams CSV batches (one sample per line) and occasional
+   * "ERR:<reason>" messages when a command is rejected.
    */
   handleNotification(event) {
     this._lineBuffer += this._decoder.decode(event.target.value, { stream: true });
@@ -240,12 +237,19 @@ class ESP32Console extends HTMLElement {
       line = line.replace(/\r$/, '').trim();
       if (!line) continue;
 
-      this.log(line);
+      // Display firmware error messages returned over BLE
+      if (line.startsWith('ERR:')) {
+        const reason = line.slice(4).trim();
+        this.log('[ESP32 ERROR] ' + reason, true);
+        console.error('[ESP32 ERROR]', reason);
+        this.dispatchEvent(new CustomEvent('esp-error', { detail: { reason } }));
+        continue;
+      }
 
       const sample = this._parseSample(line);
       if (!sample) continue;
 
-      //save information fast
+      // Save sample without printing to the console
       if (window.simulationData) {
         this._recordedLines.push(line);
       }
@@ -264,7 +268,7 @@ class ESP32Console extends HTMLElement {
   }
 
   handleDeviceUnplug() {
-    this.log('[DEVICE DISCONNECTED]');
+    this.log('[DEVICE DISCONNECTED]', true);
     this._setStatus('disconnected', 'red');
     this.disconnect().catch(() => {});
   }

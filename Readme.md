@@ -32,7 +32,6 @@ Description = just a short description of the task pushed
 
 
 ### to do
-* save y load
 * duty show it off
 * hecharle un ojo a c++ (important) so we can change it on the go.
 
