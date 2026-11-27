@@ -656,6 +656,10 @@ def process_js_csv_loaded_data_py(js_payload):
 
     # Trigger identification section
     # run_identification(exp_type, time, omega, voltage, current, error)
+    if(exp_type != "pid"):
+        dictionary = estimate_motor_params(time, voltage, current, omega, True)
+        #how do we send dictionary window variable so that it jsut pastes it in the js
+        window.identify_results = json.dumps(dictionary)
 
 
 
