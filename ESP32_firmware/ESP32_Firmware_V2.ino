@@ -420,7 +420,7 @@ const char* validateParams(const Params& p, Mode m) {
     return isfinite(v) && v >= lo && v <= hi;
   };
 
-  if (!inF(p.VCC,      4.0f,    30.0f))    return "VCC out of range [4,30] V";
+  if (!inF(p.VCC,      0.0f,    12.0f))    return "VCC out of range [0,12] V";
   if (!inF(p.A,       -30.0f,   30.0f))    return "A out of range [-30,30] V";
   if (!inF(p.offset,  -30.0f,   30.0f))    return "offset out of range [-30,30] V";
   if (!inF(p.omega,  -1000.0f, 1000.0f))   return "omega out of range [-1000,1000] rad/s";

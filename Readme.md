@@ -29,3 +29,16 @@ Task = Just the number of task within the week, according to the kanban <br>
 
 Description = just a short description of the task pushed
 
+
+
+### to do
+* save y load
+* duty show it off
+* hecharle un ojo a c++ (important) so we can change it on the go.
+
+
+identification comparason.
+we see the difference in results, as in what i predicted and what actually came out
+
+FPE and fit estimation, add description to FPE 
+teacher there is a library that

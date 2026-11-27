@@ -1513,6 +1513,14 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
     const sri_button_container = document.createElement("div");
     sri_button_container.className = "pas_button_container";
 
+    //create container where play and shi will go
+    const sb_elements_3 = document.createElement('div');
+    sb_elements_3.classList.add('sidebar_basic_elements-no_padding');
+    //to load files
+    sb_elements_3.insertAdjacentHTML('beforeend', 
+        '<input type="file" id="csv-file-input" accept=".csv" style="display: none;" />'
+    );
+    sbg_sri.appendChild(sb_elements_3);
 
     //creating buttons that we need for each window in particular
 
@@ -1606,6 +1614,56 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
                 URL.revokeObjectURL(url);
             });
         }
+        else if (id == "b_load") {
+            //loadBtn will be just "button"
+            const fileInput = document.getElementById("csv-file-input");
+
+            button.addEventListener('click', async () => {
+                fileInput.value = ""; // Reset so the same file can be reloaded if needed
+                fileInput.click();
+            });
+
+            // 2. Read and process the selected CSV file
+            fileInput.addEventListener("change", (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+
+                reader.onload = (e) => {
+                    const csvText = e.target.result;
+                    const fileName = file.name.toLowerCase();
+
+                    // Extract header row to verify columns
+                    const firstLine = csvText.split(/\r?\n/)[0].toLowerCase();
+                    const hasErrorColumn = firstLine.includes("error");
+
+                    // Determine experiment type: step, sine, or pid
+                    let experimentType = "unknown";
+                    if (fileName.includes("pid") || hasErrorColumn) {
+                        experimentType = "pid";
+                    } else if (fileName.includes("step")) {
+                        experimentType = "step";
+                    } else if (fileName.includes("sine")) {
+                        experimentType = "sine";
+                    }
+
+                    // 3. Call the Python function stored on the window object
+                    if (typeof window.receiveCsvData === "function") {
+                        window.receiveCsvData({
+                            fileName: file.name,
+                            experimentType: experimentType,
+                            hasError: hasErrorColumn,
+                            rawCsv: csvText,
+                        });
+                    } else {
+                        console.error("Python handler 'window.receiveCsvData' is not initialized yet.");
+                    }
+                };
+
+                reader.readAsText(file);
+            });
+        }
 
         sri_button_container.appendChild(button);
     });
@@ -1626,11 +1684,12 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
     // }
 
 
-    //create container where play and shi will go
-    const sb_elements_3 = document.createElement('div');
-    sb_elements_3.classList.add('sidebar_basic_elements-no_padding');
+
     sb_elements_3.appendChild(sri_button_container);
-    sbg_sri.appendChild(sb_elements_3);
+
+
+
+    
 
 
     // window.sim_area = change_sim_area_buttons_colors(button_clicked);

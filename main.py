@@ -11,6 +11,10 @@ import plotly.graph_objects as go
 from pyodide.ffi import to_js
 from datetime import datetime
 
+#for loading files
+import csv
+import io
+
 """
 from simple_pid import PID
 
@@ -221,7 +225,9 @@ def run_pid_simulation(setpoint, x0, how_long, n_samples=1000, Kp=1.0, Ki=0.1, K
         
         x = x + dt * (A @ x + B.flatten() * u_k)
         t_values.append(len(t_values) * dt)
-        
+
+
+    t_values.pop(0)
     return np.array(t_values), np.array(current_values), np.array(omega_values), np.array(u_values), np.array(error_values)
 
 
@@ -292,7 +298,7 @@ def plot_everything(time, omega, voltage, current, error):
     
     plot_graphs(time, current, "Current", "Current response over time", "plot_area_3")
 
-    if(error):
+    if(error is not False):
         plot_graphs(time, error, "Error", "Error over time", "plot_area_4")
     else:
         document.getElementById("plot_area_4").innerHTML = ""
@@ -546,6 +552,8 @@ async def on_play_simulation_button_py(event=None):
         #return np.array(t_values), np.array(current_values), np.array(omega_values), np.array(u_values)
         # time, current, omega, voltage = run_simulation(u, x0, t, samples)
         plot_everything(time, omega, voltage, current, error)
+
+
         save_to_window(time, current, omega, voltage, error)
 
     if selected == STATE_PID and condis == DISCRETE:
@@ -601,12 +609,64 @@ async def on_play_simulation_button_py(event=None):
     calculate(selected, u, time_amount, time_samples)
     
 
+
+
+def process_js_csv_loaded_data_py(js_payload):
+    payload = js_payload.to_py()
+
+    file_name = payload["fileName"]
+    exp_type = payload["experimentType"]  # 'step', 'sine', or 'pid'
+    raw_csv = payload["rawCsv"]
+
+    # Parse CSV text into lists
+    reader = csv.DictReader(io.StringIO(raw_csv))
+    columns = {field.strip(): [] for field in reader.fieldnames}
+
+    for row in reader:
+        for key, value in row.items():
+            clean_key = key.strip()
+            if value is not None and value.strip() != "":
+                columns[clean_key].append(float(value))
+
+    # Convert signals to NumPy arrays
+    time = np.array(columns["time"], dtype=float)
+    omega = np.array(columns["omega"], dtype=float)
+    voltage = np.array(columns["voltage"], dtype=float)
+    current = np.array(columns["current"], dtype=float)
+
+    # Set error to a NumPy array if it exists (pid), otherwise False
+    if "error" in columns and len(columns["error"]) > 0:
+        error = np.array(columns["error"], dtype=float)
+    else:
+        error = False
+
+    # Save to global state for the identification section
+    loaded_data = {
+        "file_name": file_name,
+        "type": exp_type,
+        "time": time,
+        "omega": omega,
+        "voltage": voltage,
+        "current": current,
+        "error": error,
+    }
+
+    # Call your plotting function
+    plot_everything(time, omega, voltage, current, error)
+
+    # Trigger identification section
+    # run_identification(exp_type, time, omega, voltage, current, error)
+
+
+
+
+
     #if its step 
 #we assing the function to a button in the js. this is because when python is not going to "know" when we delete the button and it exists again to re assign it.
 #thus we just store a variable with the pointer to this function so that it can call it.
 window.on_play_simulation_button_js = on_play_simulation_button_py
 
-
+window.receiveCsvData = process_js_csv_loaded_data_py
 
 
 
