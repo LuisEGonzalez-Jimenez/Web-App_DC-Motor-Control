@@ -1398,6 +1398,8 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
         save_sim_area_data();
         sbg_sri.replaceChildren();
 
+        //if we are in system identification and you changed to PID, change to step.
+
 
         //change visibility of constents below:
         changes_caused_by_sri_buttons(CCBSB_EXEC_SRI, window.sb_state, state_clicked, window.sim_area, button_clicked);
@@ -1409,10 +1411,6 @@ function simulate_area(father, button_clicked = SAME_AS_LAST, state_clicked) {
 
     }
 
-
-    //if we are in initiate, we cant really change the visibility of the object
-    //if we are on changing between buttons, then we can change it.
-    //as long as the button is not same as last. we should be fine.
 
 
 
@@ -1716,10 +1714,18 @@ function get_last_predicted_values(father) {
     */
 
 
+    let resultBox = 0;
+    resultBox = document.getElementById("results_box");
+    if(resultBox){
+        resultBox.innerHTML = "";
+    } else{
+        resultBox = creating_sidebar_group(father);
+    }
 
-    const sbg = creating_sidebar_group(father);
-    sbg.style.width = '270px';
-    sbg.style.paddingLeft = '20px';
+    resultBox.style.width = '270px';
+    resultBox.style.paddingLeft = '20px';
+    resultBox.id = "results_box";
+
 
 
     if (window.identify_results) {
@@ -1734,12 +1740,19 @@ function get_last_predicted_values(father) {
             keySpan.textContent = key;
 
             const valueSpan = document.createElement('span');
-            valueSpan.textContent = value.toPrecision(3);
+            valueSpan.textContent = (typeof value === 'number') ? value.toPrecision(3) : value;
 
             row.appendChild(keySpan);
             row.appendChild(valueSpan);
-            sbg.appendChild(row);
+            resultBox.appendChild(row);
         }
+    } else {
+        const noGraphMessage = document.createElement('div');
+        noGraphMessage.textContent = 'No graph to be analyzed.';
+        noGraphMessage.style.padding = '4px 0';
+        noGraphMessage.style.fontStyle = 'italic';
+        noGraphMessage.classList.add("sri_results");
+        resultBox.appendChild(noGraphMessage);
     }
 }
 

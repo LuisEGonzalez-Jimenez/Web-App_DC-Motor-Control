@@ -598,6 +598,7 @@ async def on_play_simulation_button_py(event=None):
 
 
     if selected == STATE_PID:
+        window.identify_results = json.dumps({"Error":"You cannot analyze the motor parameters from PID behavior"})
         return 0
     
 
@@ -660,6 +661,8 @@ def process_js_csv_loaded_data_py(js_payload):
         dictionary = estimate_motor_params(time, voltage, current, omega, True)
         #how do we send dictionary window variable so that it jsut pastes it in the js
         window.identify_results = json.dumps(dictionary)
+    else:
+        window.identify_results = json.dumps({"Error:  ":"You cannot analyze the motor parameters from PID behavior"})
 
 
 
